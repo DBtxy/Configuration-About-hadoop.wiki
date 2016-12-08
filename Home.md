@@ -74,3 +74,69 @@ $ ./sbin/start-dfs.sh
 ```
 启动完成后，可以通过命令 jps 来判断是否成功启动，若成功启动则会列出如下进程: “NameNode”、”DataNode” 和 “SecondaryNameNode”（如果 SecondaryNameNode 没有启动，请运行 sbin/stop-dfs.sh 关闭进程，然后再次尝试启动尝试）。如果没有 NameNode 或 DataNode ，那就是配置不成功。
 成功启动后，可以访问 Web 界面 http://localhost:50070 查看 NameNode 和 Datanode 信息，还可以在线查看 HDFS 中的文件。
+## 启动yarn，yarn是从mapreduce中分离出来的，负责资源管理和任务调度，伪集群模式下可以不启动yarn，启动yarn更加耗时一点<br>
+首先修改配置文件mapred-site.xml<br>
+```
+<configuration>
+        <property>
+             <name>mapreduce.framework.name</name>
+             <value>yarn</value>
+        </property>
+</configuration>
+```
+其次修改yarn-site.xml<br>
+```
+<configuration>
+        <property>
+             <name>yarn.nodemanager.aux-services</name>
+             <value>mapreduce_shuffle</value>
+            </property>
+</configuration>
+<configuration>
+    <property>
+        <name>yarn.scheduler.minimum-allocation-mb</name>
+        <value>128</value>
+        <description>Minimum limit of memory to allocate to each container request at the Resource Manager.</description>
+    </property>
+    <property>
+        <name>yarn.scheduler.maximum-allocation-mb</name>
+        <value>2048</value>
+        <description>Maximum limit of memory to allocate to each container request at the Resource Manager.</description>
+    </property>
+    <property>
+        <name>yarn.scheduler.minimum-allocation-vcores</name>
+        <value>1</value>
+        <description>The minimum allocation for every container request at the RM, in terms of virtual CPU cores. Requests lower than this won't take effect, and the specified value will get allocated the minimum.</description>
+    </property>
+    <property>
+        <name>yarn.scheduler.maximum-allocation-vcores</name>
+        <value>2</value>
+        <description>The maximum allocation for every container request at the RM, in terms of virtual CPU cores. Requests higher than this won't take effect, and will get capped to this value.</description>
+    </property>
+    <property>
+        <name>yarn.nodemanager.resource.memory-mb</name>
+        <value>4096</value>
+        <description>Physical memory, in MB, to be made available to running containers</description>
+    </property>
+    <property>
+        <name>yarn.nodemanager.resource.cpu-vcores</name>
+        <value>4</value>
+        <description>Number of CPU cores that can be allocated for containers.</description>
+    </property>
+</configuration>
+```
+注意：以上是配置yarn的内存空间，非常重要。<br>
+然后就可以启动yarn了，`./sbin/start-yarn.sh`，然后开启历史服务器`./sbin/mr-jobhistory-daemon.sh start historyserver`，开始之后可以通过http://localhost:8088/cluster来查看任务
+## 运行hadoop伪分布式实例
+首先删除本地input和output目录，`./bin/hdfs dfs -mkdir -p input`会在用户目录/usr/txy/下新建一个input目录，每个用户在hdfs中都会以用户名对应一个文件夹，比如/usr/txy，把本地文件复制到hdfs中：<br>
+```
+$ ./bin/hdfs dfs -put ./etc/hadoop/*.xml input
+$ ./bin/hdfs dfs -ls input
+```
+运行程序并查看结果，也可以将结果拷贝到本地之后查看<br>
+```
+$ ./bin/hadoop jar ./share/hadoop/mapreduce/hadoop-mapreduce-examples-*.jar grep input output 'dfs[a-z.]+'
+$ ./bin/hdfs dfs -cat output/*
+$ ./bin/hdfs dfs -get output ./output
+$ cat ./output/*
+```
